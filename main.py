@@ -1,4 +1,6 @@
-#1.Configurando um sistema de pedidos para um cliente deixando de forma mais amigavel ☻
+#==========================================================================
+# 1. INICIALIZAÇÃO DO SISTEMA (FOOFPREDICT AI)
+#==========================================================================
 pedidos = [] # lista com colchetes vazio para cadastrar pedidos do zero.
 
 print("===========================================================")
@@ -8,8 +10,10 @@ print("                   (FoodPredict AI)                        ")
 print("===========================================================")
 print("            Olá! Vamos organizar seus pedidos.             ")
 
-
-#2. While True de laço de repetição continua para cadastrar os dias
+#===========================================================================
+# 2. CADASTRO CONTÍNUO DE PEDIDOS (ENTRADA DE DADOS)
+#===========================================================================
+# While True de laço de repetição continua para cadastrar os dias
 while True:
     #len() mostra a todos pedidos separados em dias conforme acrescenta em mais pedidos.
     total_dias = len(pedidos)
@@ -50,11 +54,13 @@ while True:
         except ValueError:
             print("❌ Erro: Entrada inválida! Por favor digite apenas números inteiros.\n")
 
+
     # Fluxo C: Cliente digitou qualquer outra coisa inválida
     else:
         print ("⚠ Opcão inválida! por favor, digite apenas 'y' para Sim ou 'n' para Não.\n")
-
-#3. Tela de resultados Finais
+#========================================================================
+# 3. RELATÓRIO GERAL (MÉDIA E RECORDES)
+#========================================================================
 print("===========================================================")
 print("                    FoodPredict AI                         ")
 print("                    SEUS RESULTADOS                        ")
@@ -67,80 +73,127 @@ media = round(sum(pedidos) / len(pedidos), 2)
 maior_valor = max(pedidos)
 menor_valor = min(pedidos)
 
-# Cria uma lista vazia para quardar todos os dias que empatão no recorde
+# Cria uma lista vazia para quardar todos os dias que empatarem no recorde
 dias_maiores = []
 dias_menores = []
 
-# O enumerate() procura a lista e tenta achar os índices de todos os empates
-#Se o valor de vairos dias for igual ao Maior/Menor valor histórico
+# O enumerate() procura a lista e tenta achar os índices de todos os dias
 for indice, valor in enumerate(pedidos):
-    
     if valor == maior_valor:
         dias_maiores.append(indice +1)
         
-
     if valor == menor_valor:
         dias_menores.append(indice + 1)
 
+
 print(f"📊 Total dos dias monitorados: {len(pedidos)} dias")
 print(f"📈 Histórico de pedidos registrados: {pedidos}")
-print(f"🌟 A sua média atual é de: {media} pedidos por dia")
-
-# Exibir os recordes do dia para o cliente comun
+print(f"🌟 A sua média atual é de: {media:.0f} pedidos por dia")
 print(f"🔥 Dia(s) com a maior quantidade de pedidos:  {dias_maiores} (com {maior_valor} pedidos)")
 print(f"🧊 Dia(s) com a menor quantidade de pedidos:  {dias_menores} (com {menor_valor} pedidos)")
 
-#4. Exibir variação entre os dias consecultivos (funciona só se tiver 2 dias ou mais).
-# if len() evita de mostrar um relatório com a seção vazia.
+#==========================================================================
+# 4. ANÁLISE DE VARIAÇÃO ENTRE DIAS CONSECUTIVOS
+#==========================================================================
+
+# if len() evita de mostrar um relatório com a seção vazia (funciona só se tiver 2 dias ou mais).
 if len(pedidos) > 1:
     print("\n---------------------------------------------------------")
     print("              ANÁLISE DE VARIAÇÃO DIÁRIA                   ")
     print("---------------------------------------------------------")
 
-    # Criei 5 contadores zerados antes do 'for' começar e ir adicionando. (se tiver dentro ele zera toda vez que compara)
+
+    # Criei 6 contadores zerados ANTES do "loop for" para não resertar a cada rodada.
     qtd_crescimento = 0
     qtd_queda = 0 
     qtd_estavel = 0     
-    total_aumentos = 0  # <--- mais 1 adicionado
-    total_quedas = 0    # <--- mais 1 adicionado
+    qtd_sem_movimento = 0 # <--- separa dias parados (0 para 0) de estabilidade real
+    total_aumentos = 0  
+    total_quedas = 0    
 
-    # O range começa em indice 1 porque é no segundo dia e vai até o total da lista
+    # O range começa em indice 1 (Dia 2) para comparar com o dia anterior (i - 1)
     for i in range(1, len(pedidos)):
         dia_atual = pedidos[i]
         dia_anterior = pedidos[i - 1]
         
+        # PASSO 1: Proteção contra divizão por zero.
+        # Aplicando formula para calcular porcentagem: Variação % = (((atual - anterior) / anterior ) * 100)
+        if dia_anterior > 0:
+            pct = round(((dia_atual - dia_anterior) / dia_anterior) * 100, 1)
+            texto_pct = f"{pct:+}%" # Adicionando Variação, e ':+' adiciona o sinal de + ou - automaticamente e '%' a porcentagem
 
+        else:
+            texto_pct = "N/A - base zerada"
+
+
+        #PASSO 2: "icone", "status" , "variação" , "var_text" em cada lugar para dar mais organização, em troca do print(f"...")
         # O 'i' é o indice do python(1, 2, 3...), e soma +1 que mostra o dia do cliente
         if dia_atual > dia_anterior:
             diferenca = dia_atual - dia_anterior
-            print(f"📈 Dia {i} para Dia {i + 1}: Crescimento | (+{diferenca} pedidos)")
-            
+            icone = "📈"
+            status = "Crescimento"
+            var_texto = f"+{diferenca} pedidos"            
             qtd_crescimento += 1               # <--- Soma +1 no contador de crescimento
             total_aumentos  += diferenca       # <--- Adiciona o total de valor em crescimento
 
+
         elif dia_atual  < dia_anterior:
             diferenca = dia_anterior - dia_atual
-            print(f"📉 Dia {i} para Dia {i + 1}: Queda       | (-{diferenca} pedidos)")
-            
-            qtd_queda += 1                   # <--- Soma +1 no contador de queda
-            total_quedas += diferenca        # <--- Adiciona o total de valor em quedas
+            icone = "📉"
+            status = "Queda"
+            var_texto = f"-{diferenca} pedidos"
+            qtd_queda += 1
+            total_quedas += diferenca
+
+
+        # Se não subiu e nem desceu, os dois dias são iguais.
+        # O sinal de "==" e o "and" se as duas coisas são verdadeiras ao mesmo tempo.
+        elif dia_atual == 0 and dia_anterior == 0:
+            icone = " ⏸️"
+            status = "Sem movimento"
+            var_texto = "0 variação"
+            texto_pct = "N/A - base zerada"
+            qtd_sem_movimento += 1
+
 
         else:
-            print(f"➖ Dia {i} para Dia {i + 1}: Estável     | ( 0 variação)")
+            # Só chega aqui se os dois dias forem iguais E maiores que zero (ex: 30 para 30)
+            icone = "➖"
+            status = "Estável"
+            var_texto = "0 variação"
+            texto_pct = "0.0%"
+            qtd_estavel += 1
 
-            qtd_estavel += 1                 # <--- Soma +1 no contador de estavel
+            
+        # UM ÚNICO PRINT ALINHADO AUTOMATICAMENTE:
+        # ":02d" força 2 dígitos (ex: Dia 01, Dia 10)
+        # ":<13" reserva 13 espaços fixos para status
+        # ":<13" reserva 13 espaços fixos para quantidade de pedidos 
+        print(f"{icone} Dia {i:02d} para Dia {i + 1:02d}: {status:<13} | ({var_texto:<13} | {texto_pct})")
 
-    # Exibir placar final (alinhado com ele)
+#=========================================================================
+    # 5. Exibir placar final
+#=========================================================================
+    # ":>4" alinha os números á direita
     print("\n---------- Resumo das Variações Diárias ----------")
-    print(f"📈 Total de Intervalos em crescimento: {qtd_crescimento}")
-    print(f"📉 Total de Intervalos em queda:       {qtd_queda}")
-    print(f"➖ Total de Intervalos estaveis:       {qtd_estavel}")
-    print(f"📊 Total de Aumentos:                  {total_aumentos}")
-    print(f"📊 Total de Quedas:                    {total_quedas}")
-    print(f"📊 Variação Liquida:                  {total_aumentos - total_quedas:+}") # <--- O (:+) é para adicionar o sinal "+" no resultado positivo
+    print(f"📈 Total de Intervalos em crescimento: {qtd_crescimento:>4}")
+    print(f"📉 Total de Intervalos em queda:       {qtd_queda:>4}")
+    print(f"➖ Total de Intervalos estaveis:       {qtd_estavel:>4}")
+    print(f"⏸️  Total de Intervalos sem movimento:  {qtd_sem_movimento:>4}")
+    print(f"📊 Total de Aumentos:                   {total_aumentos:>4}")
+    print(f"📊 Total de Quedas:                     {total_quedas:>4}")
+
+
+    variacao_liquida = total_aumentos - total_quedas
+
+    # Criei está função para se for maior que 0 usa "+", se for 0 evita de adicionar "+0" quando o saldo liquido for neutro
+    texto_liq = f"{variacao_liquida:+}" if variacao_liquida > 0 else f"{variacao_liquida}"  # <--- O (:+) é para adicionar o sinal "+" no resultado positivo
+    print(f"📊 Variação Liquida:                    {texto_liq:>4}")
+
+
 
 else:
-        print("\n❗ Cadastre pelo menos 2 dias para visualizar a tendência de variação.")
+    print("\n❗ Cadastre pelo menos 2 dias para visualizar a tendência de variação.")
             
 
 print("\n=========================================================")
