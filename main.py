@@ -1,3 +1,7 @@
+from datetime import datetime
+import mysql.connector
+from database import cadastrar_venda, listar_vendas
+
 #==========================================================================
 # 1. INICIALIZAÇÃO E FUNÇÕES DO SISTEMA (FOOFPREDICT AI)
 #==========================================================================
@@ -16,132 +20,160 @@ def calcular_media(lista_pedidos):   #<--- recebe lista como parametro
 
 
 def cadastrar_pedidos():
-    pedidos = [] # lista com colchetes vazio para cadastrar pedidos do zero.
-
     #===========================================================================
-    # 2. CADASTRO CONTÍNUO DE PEDIDOS (ENTRADA DE DADOS)
+    # 2. CADASTRO CONTÍNUO DE PEDIDOS (PERSISTÊNCIA NO MYSQL)
     #===========================================================================
     # While True de laço de repetição continua para cadastrar os dias
     while True:
-        #len() mostra a todos pedidos separados em dias conforme acrescenta em mais pedidos.
-        total_dias = len(pedidos)
-
-        # Como lista está vazia, faz um if: de só uma pergunta para o primeiro dia e else: para os próximos dias. 
-        # {total_dias +1} para ir adicionando todos os outros dias
-        # .lower() transforma todos os caracteres de Maiusculos em minusculos
-        # .strip() remove qualquer espaço se for adicionado
-        if total_dias == 0:
-            pergunta = input("Deseja cadastrar o primeiro dia de pedidos? (y/n): ").lower().strip()
-        else:
-            pergunta = input(f"Deseja cadastrar o dia {total_dias +1} de pedidos? (y/n): ").lower().strip()
-
-
+        # .lower() transforma todos os caracteres de Maiusculos em minusculos .strip() remove qualquer cacactere espaço
+        pergunta = input("Deseja cadastrar pedidos? (y/n): ").lower().strip()
 
         # Fluxo A: Cliente quer encerrar e ver os resultados
         if pergunta == "n":
-            #Validação de crash: o cliente não pode sair sem ter pelo menos adicionado 1 dia
-            if total_dias == 0:
-                print("⚠ Atenção: você precisa cadastrar pelo menos 1 dia para calcular a média!\n")
-                continue      # <--- Aqui o python pega o cursor da onde a gênte tá e joga para lá no começo do While True.
 
-            break             # <--- Só lé quando a lista não estiver vazia ai ele sai do loop e vai para o código a baixo
+            break     # <--- Sai do loop imediatamente
 
         
-        # Fluxo B: Cliente quer cadastrar dados
-        if pergunta == "y":
-            try:              #<--- Gaiola de proteção em caso escrever (abc) ele trava e evita de crashar e vai para o "except"
-                novo_pedido = int(input(f"Digite a quantidade de pedidos do dia {total_dias +1}: "))
+        # Fluxo B: Cliente quer cadastrar dados no MySQL
+        elif pergunta == "y":
+            #PASSO 1: Solicita e valida a data real usando datetime
+            data_texto = input("Digite a data (AAAA-MM-DD): ").strip()
+            try:              #<--- Gaiola de proteção, strptime e verifica a existencia do calendario
 
-                if novo_pedido <0:
-                    print("❌ Erro: Não são aceitos números negativos. Digite um valor válido.\n")
+                data_valida = datetime.strptime(data_texto, "%Y-%m-%d").date()
 
-                else:
-                    pedidos.append(novo_pedido)
-                    print(f"✅ Sucesso: Dia {total_dias +1} cadastrado!\n")
 
             except ValueError:
-                print("❌ Erro: Entrada inválida! Por favor digite apenas números inteiros.\n")
+
+                print("❌ Erro: Entrada inválida! Use o formato AAAA-MM-DD com uma data real.\n")
+                continue      #<--- Volta para o início do while
 
 
-        # Fluxo C: Cliente digitou qualquer outra coisa inválida
+            #PASSO 2: Solicita e valida a quantidade de pedidos
+            try:
+                novo_pedido = int(input("Digite a quantidade de pedidos: "))
+
+                if novo_pedido < 0:
+                    print("❌ Erro: Não são aceitos números negativos. Digite um valor válido.")
+
+                else:      #<--- Envia os dados validados para o MySQL através do database.py
+                    cadastrar_venda(data_valida, novo_pedido)
+                    print("✅ Venda cadastrada com sucesso!")
+
+
+            except ValueError:
+                print("❌ Erro: Entrada inválida! Por favor digite apenas números inteiros.")
+
+            except mysql.connector.Error as erro:
+                #Identifica especificamente o código 1062 (violação de chave UNIQUE)
+                if erro.errno == 1062:
+                    print(f"⚠ Aviso: já existe um registro cadastrado para a data {data_valida}.")
+
+                else: 
+                    print(f"❌ Erro no banco de dados (Código {erro.errno}): {erro.msg}")
+
+
+        # Fluxo C: Opção de entrada invalida no menu y/n
         else:
             print ("⚠ Opcão inválida! por favor, digite apenas 'y' para Sim ou 'n' para Não.\n")
-    return pedidos
+    
 
 
-def exibir_relatorio(lista_pedidos):  #<--- Toda seção (3, 4 e 5) usa 'lista_pedidos'
+def exibir_relatorio(historico):  #<--- historico é o parametro que pega lá da lista do database.py
     #========================================================================
-    # 3. RELATÓRIO GERAL (MÉDIA E RECORDES)
+    # 3. PROCESSAMENTO DE DADOS E ESTATÍSTICAS BÁSICAS
     #========================================================================
     print("===========================================================")
     print("                    FoodPredict AI                         ")
-    print("                    SEUS RESULTADOS                        ")
+    print("                SEUS RELATÓRIOS DE VENDAS                  ")
     print("===========================================================")
 
-    # Cálculo da média final com nmeros inteiros utilizando round
-    media = calcular_media(lista_pedidos)
+    # Proteção contra divisão por zero caso o banco de dados esteja vazio
+    if len(historico) == 0:
+        print("Nenhum registro encontrado no banco de dados.")
+        return      #<--- Encerra a função com segurança antes de qualquer cálculo
 
+    # List Comprehension: extrai apenas as quantidades das tuplas (data,qtd)
+    #isso permite reutilizar calcular_media() sem alterála
+    quantidades = [qtd for _, qtd in historico]
+    total_pedidos = sum(quantidades)
+    media = calcular_media(quantidades)
+
+    print("Histórico registrado:")
+    for data, qtd in historico:
+        print(f" - {data}: {qtd} pedidos")
+
+    print(f"\nTotal de registros: {len(historico)} dias")
+    print(f"Total de pedidos: {total_pedidos}")
+    print(f"Média diária: {media:.2f} pedidos")
+
+    # ==========================================================
+    # 4. IDENTIFICAÇÃO DE RECORDES (MÁXIMOS E MÍNIMOS COM EMPATES)
+    # ==========================================================
     # Descobrindo os maiores e menores valores
-    maior_valor = max(lista_pedidos)
-    menor_valor = min(lista_pedidos)
+    maior_valor = max(quantidades)
+    menor_valor = min(quantidades)
 
-    # Cria uma lista vazia para quardar todos os dias que empatarem no recorde
-    dias_maiores = []
-    dias_menores = []
+    # Cria uma lista Comprehension para quardar todos os dias que empatarem no recorde
+    datas_maior = [str(data) for data, qtd in historico if qtd == maior_valor]
+    datas_menor = [str(data) for data, qtd in historico if qtd == menor_valor]
 
-    # O enumerate() procura a lista e tenta achar os índices de todos os dias
-    for indice, valor in enumerate(lista_pedidos):
-        if valor == maior_valor:
-            dias_maiores.append(indice +1)
-            
-        if valor == menor_valor:
-            dias_menores.append(indice + 1)
-
-
-    print(f"📊 Total dos dias monitorados: {len(lista_pedidos)} dias")
-    print(f"📈 Histórico de pedidos registrados: {lista_pedidos}")
-    print(f"🌟 A sua média atual é de: {media:.2f} pedidos por dia")
-    print(f"🔥 Dia(s) com a maior quantidade de pedidos:  {dias_maiores} (com {maior_valor} pedidos)")
-    print(f"🧊 Dia(s) com a menor quantidade de pedidos:  {dias_menores} (com {menor_valor} pedidos)")
+    print(f"\nRecorde máximo: {maior_valor} pedidos (Data(s): {', '.join(datas_maior)})")
+    print(f"Recorde mínimo: {menor_valor} pedidos (Data(s): {', '.join(datas_menor)})")
 
     #==========================================================================
-    # 4. ANÁLISE DE VARIAÇÃO ENTRE DIAS CONSECUTIVOS
+    # 5. ANÁLISE DE VARIAÇÃO ENTRE DIAS CONSECUTIVOS
     #==========================================================================
 
     # if len() evita de mostrar um relatório com a seção vazia (funciona só se tiver 2 dias ou mais).
-    if len(lista_pedidos) > 1:
+    if len(historico) > 1:
         print("\n---------------------------------------------------------")
-        print("              ANÁLISE DE VARIAÇÃO DIÁRIA                   ")
+        print("       ANÁLISE DE  CRESCIMENTO E VARIAÇÃO DIÁRIA         ")
         print("---------------------------------------------------------")
 
 
-        # Criei 6 contadores zerados ANTES do "loop for" para não resertar a cada rodada.
+        # Criei 7 contadores zerados ANTES do "loop for" para não resertar a cada rodada.
+        total_aumentos = 0
+        total_quedas = 0 
+        dias_estaveis = 0     
+        intervalos_lacuna = 0 # <--- separa dias parados (0 para 0) de estabilidade real
+        qtd_sem_movimento = 0
         qtd_crescimento = 0
-        qtd_queda = 0 
-        qtd_estavel = 0     
-        qtd_sem_movimento = 0 # <--- separa dias parados (0 para 0) de estabilidade real
-        total_aumentos = 0  
-        total_quedas = 0    
+        qtd_queda = 0
 
-        # O range começa em indice 1 (Dia 2) para comparar com o dia anterior (i - 1)
-        for i in range(1, len(lista_pedidos)):
-            dia_atual = lista_pedidos[i]
-            dia_anterior = lista_pedidos[i - 1]
-            
-            # PASSO 1: Proteção contra divizão por zero.
-            # Aplicando formula para calcular porcentagem: Variação % = (((atual - anterior) / anterior ) * 100)
-            if dia_anterior > 0:
-                pct = round(((dia_atual - dia_anterior) / dia_anterior) * 100, 1)
-                texto_pct = f"{pct:+}%" # Adicionando Variação, e ':+' adiciona o sinal de + ou - automaticamente e '%' a porcentagem
+          
+           
+
+        # O range começa em indice 1 (Dia 2) para comparar com o registro anterior (i - 1)
+        for i in range(1, len(historico)):
+            data_anterior, qtd_anterior = historico [i - 1]
+            data_atual, qtd_atual = historico[i]
+
+            #Calcula a diferença real em dias do calendário entre os dois registros
+            dias_diferenca = (data_atual - data_anterior).days
+
+            #Verifica se existe lacuna (intervalo maior que 1 dia consecutivo)
+            if dias_diferenca > 1:
+                dias_faltantes = dias_diferenca - 1
+                print(f"⚠ {data_anterior} -> {data_atual}: Lacuna de {dias_faltantes} dia(s) ausente(s) (variação diária ignorada)")
+                
+                intervalos_lacuna += 1
+
+                continue    #<---Pula a contabilização de crescimento/queda para este intervalo
+
+
+            #Cálculo nomal apenas para dias estritamente consecutivos (dias_diferenca == 1)
+            if qtd_anterior > 0:
+                variacao_percentual = ((qtd_atual - qtd_anterior) / qtd_anterior) * 100
+                texto_pct = f"{variacao_percentual:+.2f}%"
 
             else:
                 texto_pct = "N/A - base zerada"
 
-
-            #PASSO 2: "icone", "status" , "variação" , "var_text" em cada lugar para dar mais organização, em troca do print(f"...")
+            #PASSO: "icone", "status" , "variação" , "var_text" em cada lugar para dar mais organização, em troca do print(f"...")
             # O 'i' é o indice do python(1, 2, 3...), e soma +1 que mostra o dia do cliente
-            if dia_atual > dia_anterior:
-                diferenca = dia_atual - dia_anterior
+            if qtd_atual > qtd_anterior:
+                diferenca = qtd_atual - qtd_anterior
                 icone = "📈"
                 status = "Crescimento"
                 var_texto = f"+{diferenca} pedidos"            
@@ -149,8 +181,8 @@ def exibir_relatorio(lista_pedidos):  #<--- Toda seção (3, 4 e 5) usa 'lista_p
                 total_aumentos  += diferenca       # <--- Adiciona o total de valor em crescimento
 
 
-            elif dia_atual  < dia_anterior:
-                diferenca = dia_anterior - dia_atual
+            elif qtd_atual  <  qtd_anterior:
+                diferenca = qtd_anterior - qtd_atual
                 icone = "📉"
                 status = "Queda"
                 var_texto = f"-{diferenca} pedidos"
@@ -160,7 +192,7 @@ def exibir_relatorio(lista_pedidos):  #<--- Toda seção (3, 4 e 5) usa 'lista_p
 
             # Se não subiu e nem desceu, os dois dias são iguais.
             # O sinal de "==" e o "and" se as duas coisas são verdadeiras ao mesmo tempo.
-            elif dia_atual == 0 and dia_anterior == 0:
+            elif qtd_atual == 0 and qtd_anterior == 0:
                 icone = "⏸️ "
                 status = "Sem movimento"
                 var_texto = "0 variação"
@@ -169,31 +201,32 @@ def exibir_relatorio(lista_pedidos):  #<--- Toda seção (3, 4 e 5) usa 'lista_p
 
 
             else:
-                # Só chega aqui se os dois dias forem iguais E maiores que zero (ex: 30 para 30)
+                diferenca = 0
                 icone = "➖"
                 status = "Estável"
                 var_texto = "0 variação"
                 texto_pct = "0.0%"
-                qtd_estavel += 1
+                dias_estaveis += 1
 
                 
             # UM ÚNICO PRINT ALINHADO AUTOMATICAMENTE:
             # ":02d" força 2 dígitos (ex: Dia 01, Dia 10)
             # ":<13" reserva 13 espaços fixos para status
             # ":<13" reserva 13 espaços fixos para quantidade de pedidos 
-            print(f"{icone} Dia {i:02d} para Dia {i + 1:02d}: {status:<13} | ({var_texto:<13} | {texto_pct})")
+            print(f"{icone} {data_anterior} -> {data_atual} | {status:<13} | ({var_texto:<13} | {texto_pct})")
 
     #=========================================================================
     # 5. Exibir placar final
     #=========================================================================
         # ":>4" alinha os números á direita
         print("\n---------- Resumo das Variações Diárias ----------")
-        print(f"📈 Total de Intervalos em crescimento: {qtd_crescimento:>4}")
-        print(f"📉 Total de Intervalos em queda:       {qtd_queda:>4}")
-        print(f"➖ Total de Intervalos estaveis:       {qtd_estavel:>4}")
-        print(f"⏸️  Total de Intervalos sem movimento:  {qtd_sem_movimento:>4}")
-        print(f"📊 Total de Aumentos:                   {total_aumentos:>4}")
-        print(f"📊 Total de Quedas:                     {total_quedas:>4}")
+        print(f"📈 Total de Intervalos em crescimento:{qtd_crescimento:>4}")
+        print(f"📉 Total de Intervalos em queda:      {qtd_queda:>4}")
+        print(f"➖ Total de Intervalos estaveis:      {dias_estaveis:>4}")
+        print(f"⏸️  Total de Intervalos sem movimento: {qtd_sem_movimento:>4}")
+        print(f"⚠️  Intervalos com lacunas ignorados:  {intervalos_lacuna:>4}")
+        print(f"📊 Total de Aumentos:                  {total_aumentos:>4}")
+        print(f"📊 Total de Quedas:                    {total_quedas:>4}")
 
 
         variacao_liquida = total_aumentos - total_quedas
@@ -217,5 +250,13 @@ def exibir_relatorio(lista_pedidos):  #<--- Toda seção (3, 4 e 5) usa 'lista_p
 # 6. FLUXO PRINCIPAL (EXECUÇÃO DO PROGRAMA)
 #========================================================================
 exibir_boas_vindas()
-pedidos = cadastrar_pedidos()
-exibir_relatorio(pedidos)
+cadastrar_pedidos()
+
+#Tenta buscar o histórico no MySQL e exibir o relatório com tratamento de falha
+try:
+    historico_atualizado = listar_vendas()
+    exibir_relatorio(historico_atualizado)
+
+except mysql.connector.Error as erro:
+    print(f"\n❌ Erro ao carregar o histórico de vendas no banco de dados (Código {erro.errno}): {erro.msg}")
+    print(f"Verifique se o servidor MySQL está ativo e tente novamente.")
